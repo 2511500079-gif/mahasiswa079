@@ -13,9 +13,13 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:usesCleartextTraffic="true"
-        android:theme="@style/Theme.Mahasiswa">
-
+        android:theme="@style/Theme.Mahasiswa"
+        android:usesCleartextTraffic="true">
+        <activity
+            android:name=".TambahMahasiswaActivity"
+            android:exported="false"
+            android:label="Tambah Mahasiswa"
+            android:parentActivityName=".MainActivity"/>
         <activity
             android:name=".MainActivity"
             android:exported="true"

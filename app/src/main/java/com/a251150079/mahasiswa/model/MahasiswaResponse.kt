@@ -1,5 +1,6 @@
 package com.a251150079.mahasiswa.model
 import com.google.gson.annotations.SerializedName
+import java.io.Serial
 
 data class MahasiswaResponse(
     @SerializedName("status")
@@ -24,4 +25,15 @@ data class Mahasiswa(
 
     @SerializedName("jurusan")
     val jurusan: String
+)
+
+data class MahasiswaDetailResponse(
+    @SerializedName("status")
+    val status: Boolean,
+
+    @SerializedName("message")
+    val message: String? = null,
+
+    @SerializedName("data")
+    val data: Mahasiswa? = null
 )

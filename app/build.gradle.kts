@@ -66,4 +66,7 @@ dependencies {
 
     // Lifecycle
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+
+    // Recylerview untuk daftar
+    implementation("androidx.recyclerview:recyclerview:1.3.2")
 }

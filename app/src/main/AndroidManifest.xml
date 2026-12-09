@@ -16,10 +16,15 @@
         android:theme="@style/Theme.Mahasiswa"
         android:usesCleartextTraffic="true">
         <activity
+            android:name=".EditMahasiswaActivity"
+            android:exported="false"
+            android:label="Edit Mahasiswa"
+            android:parentActivityName=".MainActivity" />
+        <activity
             android:name=".TambahMahasiswaActivity"
             android:exported="false"
             android:label="Tambah Mahasiswa"
-            android:parentActivityName=".MainActivity"/>
+            android:parentActivityName=".MainActivity" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

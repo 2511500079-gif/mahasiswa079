@@ -1,4 +1,4 @@
-package com.a251150079.mahasiswa // sesuaikan dengan nama package kalian
+package com.a251150079.mahasiswa
 
 import android.app.Activity
 import android.content.Intent
@@ -17,6 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import retrofit2.HttpException
+import retrofit2.Response
+import org.json.JSONObject
 import java.io.IOException
 import java.net.SocketTimeoutException
 
@@ -25,13 +27,20 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var adapter: MahasiswaAdapter
 
-    // Buka form, refresh jika hasil RESULT_OK
+    // Launcher tambah mahasiswa
     private val tambahLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             loadData()
         }
+    }
+
+    // P12: Launcher edit mahasiswa
+    private val editLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) loadData()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,10 +54,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupRecyclerView() {
-        // Klik item -> GET by ID untuk detail (persiapan PUT/DELETE di P12)
-        adapter = MahasiswaAdapter { mahasiswa ->
-            showDetail(mahasiswa.id)
-        }
+        adapter = MahasiswaAdapter(
+            onItemClick = { mahasiswa ->
+                showDetail(mahasiswa.id)
+            },
+            onEdit = { mahasiswa ->
+                bukaEdit(mahasiswa)
+            },
+            onHapus = { mahasiswa ->
+                konfirmasiHapus(mahasiswa)
+            }
+        )
+
         binding.rvMahasiswa.layoutManager = LinearLayoutManager(this)
         binding.rvMahasiswa.adapter = adapter
     }
@@ -71,6 +88,76 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // P12: Mengirim data awal ke EditMahasiswaActivity
+    private fun bukaEdit(
+        m: com.a251150079.mahasiswa.model.Mahasiswa
+    ) {
+        val intent = Intent(this, EditMahasiswaActivity::class.java).apply {
+            putExtra(EditMahasiswaActivity.EXTRA_ID, m.id)
+            putExtra(EditMahasiswaActivity.EXTRA_NAMA, m.nama)
+            putExtra(EditMahasiswaActivity.EXTRA_NIM, m.nim)
+            putExtra(EditMahasiswaActivity.EXTRA_JURUSAN, m.jurusan)
+        }
+
+        editLauncher.launch(intent)
+    }
+
+    // P12: DELETE dengan konfirmasi
+    private fun konfirmasiHapus(
+        m: com.a251150079.mahasiswa.model.Mahasiswa
+    ) {
+        AlertDialog.Builder(this)
+            .setTitle("Hapus?")
+            .setMessage("Yakin hapus ${m.nama} (${m.nim})? Tindakan tidak bisa dibatalkan.")
+            .setPositiveButton("Hapus") { _, _ ->
+                hapus(m.id)
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    // P12: Fungsi hapus mahasiswa
+    private fun hapus(id: String) {
+        lifecycleScope.launch {
+            try {
+                val response = withContext(Dispatchers.IO) {
+                    ApiConfig.getApiService().deleteMahasiswa(id)
+                }
+
+                if (response.isSuccessful && response.body()?.status == true) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Dihapus",
+                        Toast.LENGTH_SHORT
+                    ).show()
+
+                    loadData()
+                } else {
+                    val code = response.code()
+                    val msg = if (response.body() != null) {
+                        response.body()?.message ?: response.message()
+                    } else {
+                        parseErrorMessage(response)
+                    }
+
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Gagal hapus ($code): $msg",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+
+            } catch (e: Exception) {
+                Toast.makeText(
+                    this@MainActivity,
+                    "Gagal hapus (${e.localizedMessage})",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    // GET daftar mahasiswa dan pencarian
     private fun loadData(keyword: String? = null) {
         binding.progressBar.visibility = View.VISIBLE
         binding.tvEmpty.visibility = View.GONE
@@ -97,37 +184,44 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         binding.tvEmpty.visibility = View.GONE
                     }
+
                 } else {
                     Toast.makeText(
                         this@MainActivity,
                         "Gagal memuat (HTTP ${response.code()})",
                         Toast.LENGTH_SHORT
                     ).show()
+
                     binding.tvEmpty.visibility = View.VISIBLE
                     binding.tvEmpty.text =
                         "Gagal memuat (HTTP ${response.code()})"
                 }
+
             } catch (e: SocketTimeoutException) {
                 binding.tvEmpty.visibility = View.VISIBLE
                 binding.tvEmpty.text = "Timeout - periksa IP & port server."
+
             } catch (e: IOException) {
                 binding.tvEmpty.visibility = View.VISIBLE
-                binding.tvEmpty.text = "Gagal terhubung\n${e.localizedMessage}"
+                binding.tvEmpty.text =
+                    "Gagal terhubung\n${e.localizedMessage}"
+
             } catch (e: HttpException) {
                 binding.tvEmpty.visibility = View.VISIBLE
                 binding.tvEmpty.text = "Kesalahan HTTP (${e.code()})"
+
             } catch (e: Exception) {
                 binding.tvEmpty.visibility = View.VISIBLE
                 binding.tvEmpty.text =
                     "Terjadi kesalahan\n${e.localizedMessage}"
+
             } finally {
                 binding.progressBar.visibility = View.GONE
             }
         }
     }
 
-    // GET by ID: dipanggil saat item diklik.
-    // Di P12 ini dipakai untuk PUT/DELETE.
+    // GET by ID: menampilkan detail mahasiswa
     private fun showDetail(id: String) {
         lifecycleScope.launch {
             try {
@@ -137,10 +231,13 @@ class MainActivity : AppCompatActivity() {
 
                 if (response.isSuccessful) {
                     val m = response.body()?.data
+
                     if (m != null) {
                         AlertDialog.Builder(this@MainActivity)
                             .setTitle(m.nama)
-                            .setMessage("ID: ${m.id}\nNIM: ${m.nim}\nJurusan: ${m.jurusan}")
+                            .setMessage(
+                                "ID: ${m.id}\nNIM: ${m.nim}\nJurusan: ${m.jurusan}"
+                            )
                             .setPositiveButton("Tutup", null)
                             .show()
                     } else {
@@ -150,6 +247,7 @@ class MainActivity : AppCompatActivity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
+
                 } else {
                     Toast.makeText(
                         this@MainActivity,
@@ -157,6 +255,7 @@ class MainActivity : AppCompatActivity() {
                         Toast.LENGTH_SHORT
                     ).show()
                 }
+
             } catch (e: Exception) {
                 Toast.makeText(
                     this@MainActivity,
@@ -164,6 +263,23 @@ class MainActivity : AppCompatActivity() {
                     Toast.LENGTH_SHORT
                 ).show()
             }
+        }
+    }
+
+    // P12: Membaca pesan error dari server
+    private fun parseErrorMessage(response: Response<*>): String {
+        return try {
+            val raw = response.errorBody()?.string()
+
+            if (raw.isNullOrEmpty()) return response.message()
+
+            JSONObject(raw).optString(
+                "message",
+                response.message()
+            )
+
+        } catch (_: Exception) {
+            response.message()
         }
     }
 }
